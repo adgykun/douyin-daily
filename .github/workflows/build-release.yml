@@ -76,14 +76,26 @@ jobs:
       - name: Copy Chromium into dist
         shell: bash
         run: |
-          CHROME_SRC=$(python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()" 2>/dev/null | tail -1)
-          echo "Chromium at: $CHROME_SRC"
-          CHROME_DIR=$(dirname "$CHROME_SRC")
-          # Playwright 把浏览器放在 ms-playwright 根目录，整个拷过去
-          PW_ROOT=$(echo "$CHROME_DIR" | sed 's|/chromium-[^/]*/.*||')
+          # 找到 playwright 的 browsers 根目录（默认 ~/.cache/ms-playwright 或 PLAYWRIGHT_BROWSERS_PATH）
+          PW_ROOT=$(python -c "from playwright._impl._driver import compute_driver_executable; import os; print(os.environ.get('PLAYWRIGHT_BROWSERS_PATH') or os.path.expanduser('~/.cache/ms-playwright'))" 2>/dev/null | tail -1)
+          # Windows 上 playwright 默认在 %LOCALAPPDATA%/ms-playwright，用另一种方式兜底
+          if [ ! -d "$PW_ROOT" ]; then
+            PW_ROOT=$(python -c "import os; print(os.path.join(os.environ.get('LOCALAPPDATA',''), 'ms-playwright'))" 2>/dev/null | tail -1)
+          fi
           echo "PW_ROOT: $PW_ROOT"
+          ls -d "$PW_ROOT"/*/ 2>/dev/null | head -20 || true
+          # 只拷 chromium-* 目录，保留完整层级（跳过 ffmpeg / firefox / webkit 省体积）
           mkdir -p dist/douyin-daily/ms-playwright
-          cp -r "$PW_ROOT"/* dist/douyin-daily/ms-playwright/ 2>/dev/null || true
+          for d in "$PW_ROOT"/chromium-*/; do
+            [ -d "$d" ] || continue
+            name=$(basename "$d")
+            echo "copying $name"
+            cp -r "$d" "dist/douyin-daily/ms-playwright/$name"
+          done
+          # 生成 .links 文件（部分 playwright 版本需要它来定位可执行文件）
+          cp "$PW_ROOT"/.links dist/douyin-daily/ms-playwright/ 2>/dev/null || true
+          echo "=== 拷贝后的顶层结构 ==="
+          ls -d dist/douyin-daily/ms-playwright/*/ 2>/dev/null | head -20 || true
           du -sh dist/douyin-daily/ms-playwright || echo "copy failed"
 
       - name: Add launcher scripts
