@@ -1,0 +1,146 @@
+name: Build Release
+
+# 三平台发行版构建
+# 触发：打 tag（v*）或手动
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（如 v1.0.0）'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: douyin-daily-windows-x64
+            sep: ';'
+          - os: ubuntu-latest
+            artifact: douyin-daily-linux-x64
+            sep: ':'
+          - os: macos-latest
+            artifact: douyin-daily-macos-arm64
+            sep: ':'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Install Playwright Chromium
+        run: |
+          python -m playwright install chromium
+
+      - name: Build with PyInstaller (onedir)
+        shell: bash
+        run: |
+          pyinstaller \
+            --noconfirm \
+            --clean \
+            --onedir \
+            --name douyin-daily \
+            --add-data "launcher.py${{ matrix.sep }}." \
+            --add-data "knock.py${{ matrix.sep }}." \
+            --add-data "main.py${{ matrix.sep }}." \
+            --add-data ".env.example${{ matrix.sep }}." \
+            --hidden-import=rich \
+            --hidden-import=dotenv \
+            --hidden-import=playwright \
+            --hidden-import=requests \
+            --collect-all playwright \
+            --collect-all rich \
+            --collect-all dotenv \
+            launch_entry.py
+
+      - name: Copy Chromium into dist
+        shell: bash
+        run: |
+          CHROME_SRC=$(python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()" 2>/dev/null | tail -1)
+          echo "Chromium at: $CHROME_SRC"
+          CHROME_DIR=$(dirname "$CHROME_SRC")
+          # Playwright 把浏览器放在 ms-playwright 根目录，整个拷过去
+          PW_ROOT=$(echo "$CHROME_DIR" | sed 's|/chromium-[^/]*/.*||')
+          echo "PW_ROOT: $PW_ROOT"
+          mkdir -p dist/douyin-daily/ms-playwright
+          cp -r "$PW_ROOT"/* dist/douyin-daily/ms-playwright/ 2>/dev/null || true
+          du -sh dist/douyin-daily/ms-playwright || echo "copy failed"
+
+      - name: Add launcher scripts
+        shell: bash
+        run: |
+          cd dist/douyin-daily
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            printf '@echo off\r\nchcp 65001 >nul\r\nset PLAYWRIGHT_BROWSERS_PATH=%%~dp0ms-playwright\r\n"%%~dp0douyin-daily.exe" %%*\r\npause\r\n' > "启动.bat"
+          else
+            printf '#!/bin/bash\ncd "$(dirname "$0")"\nexport PLAYWRIGHT_BROWSERS_PATH="$PWD/ms-playwright"\nexec ./douyin-daily "$@"\n' > start.sh
+            chmod +x start.sh
+          fi
+          ls -la
+
+      - name: Package
+        shell: bash
+        run: |
+          cd dist
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            7z a -tzip "../${{ matrix.artifact }}.zip" douyin-daily/* -mx=5
+          else
+            tar -czf "../${{ matrix.artifact }}.tar.gz" douyin-daily
+          fi
+          cd ..
+          ls -lh *.zip *.tar.gz 2>/dev/null || true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            ${{ matrix.artifact }}.zip
+            ${{ matrix.artifact }}.tar.gz
+          retention-days: 7
+
+  release:
+    name: Create Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: List files
+        run: find artifacts -type f -exec ls -lh {} \;
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/**/*.zip
+            artifacts/**/*.tar.gz
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
