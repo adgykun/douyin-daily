@@ -1,17 +1,11 @@
-name: Build Release
+name: Build 多端发行版
 
-# 三平台发行版构建
-# 触发：打 tag（v*）或手动
+# 触发：打 v* tag 或手动
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
-    inputs:
-      version:
-        description: '版本号（如 v1.0.0）'
-        required: true
-        default: 'v1.0.0'
 
 permissions:
   contents: write
@@ -26,13 +20,13 @@ jobs:
         include:
           - os: windows-latest
             artifact: douyin-daily-windows-x64
-            sep: ';'
-          - os: ubuntu-latest
+            exe: douyin-daily.exe
+          - os: ubuntu-22.04
             artifact: douyin-daily-linux-x64
-            sep: ':'
+            exe: douyin-daily
           - os: macos-latest
             artifact: douyin-daily-macos-arm64
-            sep: ':'
+            exe: douyin-daily
 
     steps:
       - uses: actions/checkout@v4
@@ -46,101 +40,63 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pyinstaller
+          pip install pyinstaller python-dotenv rich
 
       - name: Install Playwright Chromium
-        run: |
-          python -m playwright install chromium
+        run: python -m playwright install chromium
 
       - name: Build with PyInstaller (onedir)
         shell: bash
         run: |
-          pyinstaller \
-            --noconfirm \
-            --clean \
-            --onedir \
+          SEP=":"
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then SEP=";"; fi
+          pyinstaller --noconfirm --clean --onedir \
             --name douyin-daily \
-            --add-data "launcher.py${{ matrix.sep }}." \
-            --add-data "knock.py${{ matrix.sep }}." \
-            --add-data "main.py${{ matrix.sep }}." \
-            --add-data ".env.example${{ matrix.sep }}." \
-            --hidden-import=rich \
-            --hidden-import=dotenv \
-            --hidden-import=playwright \
-            --hidden-import=requests \
-            --collect-all playwright \
-            --collect-all rich \
-            --collect-all dotenv \
-            launch_entry.py
+            --add-data "douyin_core.py$SEP." \
+            --add-data "desktop_entry.py$SEP." \
+            --add-data "cli.py$SEP." \
+            --add-data "main.py$SEP." \
+            --add-data "knock.py$SEP." \
+            --add-data ".env.example$SEP." \
+            --hidden-import=playwright --hidden-import=requests \
+            --hidden-import=dotenv --hidden-import=rich \
+            --collect-all playwright --collect-all rich --collect-all dotenv \
+            desktop_entry.py
 
-      - name: Copy Chromium into dist
+      - name: Copy Chromium (via build_helper)
         shell: bash
-        run: |
-          # 用 Python 从 executable_path 反推 ms-playwright 根目录（跨平台可靠）
-          PW_ROOT=$(python3 -c "
-import os
-from playwright.sync_api import sync_playwright
-p = sync_playwright().start()
-exe = p.chromium.executable_path
-p.stop()
-# 向上找 chromium-<ver> 那一级的父目录
-d = os.path.dirname(exe)
-while d and not os.path.basename(d).startswith('chromium-'):
-    parent = os.path.dirname(d)
-    if parent == d: break
-    d = parent
-root = os.path.dirname(d) if os.path.basename(d).startswith('chromium-') else os.path.dirname(os.path.dirname(exe))
-print(root)
-" 2>/dev/null | tail -1)
-          echo "PW_ROOT: $PW_ROOT"
-          ls -d "$PW_ROOT"/*/ 2>/dev/null | head -20 || true
-
-          mkdir -p dist/douyin-daily/ms-playwright
-          # 拷贝 chromium-* 及其 headless shell，保留完整层级
-          for d in "$PW_ROOT"/chromium-*/; do
-            [ -d "$d" ] || continue
-            name=$(basename "$d")
-            echo "copying $name"
-            cp -r "$d" "dist/douyin-daily/ms-playwright/$name"
-          done
-          # .links 记录注册表版本，部分 playwright 版本依赖它
-          cp "$PW_ROOT"/.links dist/douyin-daily/ms-playwright/ 2>/dev/null || true
-          echo "=== 拷贝后的顶层结构 ==="
-          ls -d dist/douyin-daily/ms-playwright/*/ 2>/dev/null | head -20 || true
-          du -sh dist/douyin-daily/ms-playwright || echo "copy failed"
+        run: python build_helper.py "dist/douyin-daily"
 
       - name: Add launcher scripts
         shell: bash
         run: |
           cd dist/douyin-daily
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            printf '@echo off\r\nchcp 65001 >nul\r\nset PLAYWRIGHT_BROWSERS_PATH=%%~dp0ms-playwright\r\n"%%~dp0douyin-daily.exe" %%*\r\npause\r\n' > "启动.bat"
+            printf '@echo off\r\nchcp 65001 >nul\r\ncd /d "%%~dp0"\r\n"%%~dp0douyin-daily.exe" %%*\r\npause\r\n' > "启动.bat"
           else
             printf '#!/bin/bash\ncd "$(dirname "$0")"\nexport PLAYWRIGHT_BROWSERS_PATH="$PWD/ms-playwright"\nexec ./douyin-daily "$@"\n' > start.sh
-            chmod +x start.sh
+            chmod +x start.sh douyin-daily
           fi
-          ls -la
+          ls -la | head
 
       - name: Package
         shell: bash
         run: |
           cd dist
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            7z a -tzip "../${{ matrix.artifact }}.zip" douyin-daily/* -mx=5
+            7z a -tzip "../${{ matrix.artifact }}.zip" douyin-daily -mx=5
           else
             tar -czf "../${{ matrix.artifact }}.tar.gz" douyin-daily
           fi
           cd ..
-          ls -lh *.zip *.tar.gz 2>/dev/null || true
+          ls -lh ${{ matrix.artifact }}.* 2>/dev/null || true
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: |
-            ${{ matrix.artifact }}.zip
-            ${{ matrix.artifact }}.tar.gz
-          retention-days: 7
+          path: ${{ matrix.artifact }}.*
+          retention-days: 14
 
   release:
     name: Create Release
@@ -148,16 +104,11 @@ print(root)
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           path: artifacts
-
-      - name: List files
-        run: find artifacts -type f -exec ls -lh {} \;
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
+      - run: find artifacts -type f -exec ls -lh {} \;
+      - uses: softprops/action-gh-release@v2
         with:
           files: |
             artifacts/**/*.zip
