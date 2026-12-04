@@ -2,7 +2,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b1220">
-<title>抖音 Cookie 获取 · 在线工具</title>
+<title>抖音 Cookie 获取</title>
+<script>
+// GitHub Pages 是 HTTPS，而后端是 HTTP，浏览器会以「混合内容」拦截请求。
+// 所以在 HTTPS 环境下自动跳到 HTTP 版本，同源后功能完整、无需任何配置。
+(function () {
+  var BACKEND = 'http://183.87.144.66:8766';
+  if (location.protocol === 'https:') {
+    // 保留可能的 api 参数
+    var u = new URLSearchParams(location.search);
+    var api = u.get('api');
+    var target = (api && /^https?:/.test(api) ? api : BACKEND) + '/?from=pages';
+    location.replace(target);
+  }
+})();
+</script>
 <style>
 :root{--bg:#0b1220;--card:#151f32;--line:#243349;--fg:#e6edf7;--mut:#8ea3c0;--acc:#00d4ff;--ok:#22c55e;--err:#ef4444;--warn:#f59e0b}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -11,8 +25,9 @@ background:var(--bg);color:var(--fg);padding:16px;padding-bottom:env(safe-area-i
 min-height:100vh;-webkit-font-smoothing:antialiased}
 .wrap{width:100%;max-width:560px;margin:0 auto}
 h1{font-size:19px;margin:0 0 4px;font-weight:700}
-.sub{color:var(--mut);font-size:13px;margin-bottom:16px;line-height:1.5}
+.sub{color:var(--mut);font-size:13px;margin-bottom:18px;line-height:1.5}
 
+/* 步骤条 */
 .steps{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;padding:0 4px}
 .step{flex:1;text-align:center;position:relative}
 .step .dot{width:30px;height:30px;border-radius:50%;background:#1a2942;border:2px solid var(--line);
@@ -47,7 +62,6 @@ button.act:active:not(:disabled){transform:scale(.98)}
 button.act:disabled{opacity:.4;cursor:not-allowed;transform:none}
 button.ghost{background:transparent;color:var(--acc);border:1.5px solid var(--acc)}
 button.sm{padding:12px;font-size:14px}
-button.big{padding:20px;font-size:17px}
 
 .cookie{background:#0b1220;border:1px solid var(--line);border-radius:12px;padding:14px;
 font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;
@@ -56,45 +70,16 @@ max-height:200px;overflow:auto;white-space:pre-wrap;line-height:1.7;-webkit-over
 .hint{color:var(--mut);font-size:12.5px;line-height:1.75;margin-top:12px}
 .diag{font-family:ui-monospace,monospace;font-size:11px;color:#5a7290;margin-top:10px;
 word-break:break-all;line-height:1.6;padding:8px 10px;background:#0b1220;border-radius:8px}
+.tip{background:#12202e;border-left:3px solid var(--warn);padding:11px 14px;border-radius:8px;
+font-size:12.5px;color:#c9d8ea;line-height:1.7;margin-bottom:14px}
 .hidden{display:none!important}
 .copy-tip{color:var(--ok);font-size:13px;text-align:center;margin-top:10px;height:18px}
-
-.api-row{display:flex;gap:8px;margin-bottom:12px}
-.api-row input{margin-bottom:0;font-size:13px;padding:11px 12px;letter-spacing:0}
-.api-row button{width:auto;padding:11px 18px;margin-bottom:0;font-size:14px;flex-shrink:0}
-.api-badge{display:inline-block;padding:2px 8px;border-radius:5px;font-size:11px;margin-left:6px}
-.api-badge.ok{background:#0f2418;color:var(--ok)}
-.api-badge.bad{background:#2a1414;color:var(--err)}
-.demo-badge{padding:3px 9px;border-radius:5px;font-size:11px;display:inline-block;margin-left:6px;background:#2a2010;color:var(--warn)}
-.gate{background:#1a2942;border:1.5px solid var(--acc);border-radius:12px;padding:16px;margin-bottom:14px}
-.gate h3{margin:0 0 8px;font-size:15px;color:var(--acc)}
-.gate p{margin:0 0 12px;font-size:13px;color:#c9d8ea;line-height:1.7}
-.quota{background:#0f1a2b;border:1px solid var(--line);border-radius:10px;padding:12px 14px;
-font-size:13px;color:var(--mut);margin-bottom:14px;line-height:1.7}
-.quota b{color:var(--acc)}
 </style></head><body><div class="wrap">
 
-<h1>🎵 抖音 Cookie 获取 <span class="demo-badge" id="modeBadge">检测中</span></h1>
+<h1>🎵 抖音 Cookie 获取</h1>
 <div class="sub">手机号 + 短信验证码登录，自动提取 Cookie</div>
 
-<!-- 混合内容提示 -->
-<div class="gate hidden" id="gateBox">
-  <h3>⚡ 需要在新窗口打开</h3>
-  <p>当前是 HTTPS 页面，浏览器不允许它直接访问 HTTP 后端。点下面按钮在新窗口打开完整版，那里会自动连好，无需任何配置。</p>
-  <button class="act big" onclick="openDirect()">打开完整版 →</button>
-</div>
-
-<div class="card" style="padding:16px">
-  <label style="margin-bottom:10px">后端服务地址 <span id="apiStatus" style="font-weight:400"></span></label>
-  <div class="api-row">
-    <input id="apiBase" type="url" placeholder="http://183.87.144.66:8766">
-    <button class="act" onclick="saveApi()">连接</button>
-  </div>
-  <div class="hint" style="margin-top:0">已自动填入默认地址。</div>
-</div>
-
-<div class="quota" id="quotaBox">每个 IP 每天可获取 <b>1 次</b> 抖音 Cookie，页面每天可访问 <b>10 次</b>。</div>
-
+<!-- 步骤条 -->
 <div class="steps">
   <div class="step" id="s1"><div class="dot">1</div><div class="lbl">打开</div></div>
   <div class="step" id="s2"><div class="dot">2</div><div class="lbl">手机号</div></div>
@@ -102,13 +87,19 @@ font-size:13px;color:var(--mut);margin-bottom:14px;line-height:1.7}
   <div class="step" id="s4"><div class="dot">4</div><div class="lbl">完成</div></div>
 </div>
 
-<div class="status" id="status">准备就绪</div>
-
-<div class="card" id="paneStart">
-  <button class="act" id="btnStart" onclick="start()">① 打开抖音登录页</button>
-  <div class="hint">服务器会启动浏览器并切到「验证码登录」，约需 15-30 秒。</div>
+<div class="quota" id="quotaBox" style="background:#0f1a2b;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--mut);margin-bottom:16px;line-height:1.7">
+  每个 IP 每天可获取 <b style="color:var(--acc)">1 次</b> 抖音 Cookie，页面每天可访问 <b style="color:var(--acc)">10 次</b>。
 </div>
 
+<div class="status" id="status">准备就绪，点击下方开始</div>
+
+<!-- 步骤 1 -->
+<div class="card" id="paneStart">
+  <button class="act" id="btnStart" onclick="start()">① 打开抖音登录页</button>
+  <div class="hint">服务器会启动浏览器并切到「验证码登录」，约需 30-60 秒，请耐心等待。</div>
+</div>
+
+<!-- 步骤 2 -->
 <div class="card hidden" id="panePhone">
   <label>手机号</label>
   <input id="phone" type="tel" inputmode="numeric" placeholder="请输入 11 位手机号" maxlength="11" autocomplete="tel">
@@ -116,6 +107,7 @@ font-size:13px;color:var(--mut);margin-bottom:14px;line-height:1.7}
   <button class="ghost sm" onclick="backToStart()">重来</button>
 </div>
 
+<!-- 步骤 3 -->
 <div class="card hidden" id="paneCode">
   <label>短信验证码</label>
   <input id="code" type="tel" inputmode="numeric" placeholder="请输入收到的验证码" maxlength="8" autocomplete="one-time-code">
@@ -123,6 +115,7 @@ font-size:13px;color:var(--mut);margin-bottom:14px;line-height:1.7}
   <button class="ghost sm" onclick="resend()">重新发送</button>
 </div>
 
+<!-- 结果 -->
 <div class="card hidden" id="paneResult">
   <div style="font-size:15px;color:var(--ok);margin-bottom:14px;font-weight:600">✅ 已获取 Cookie</div>
   <div class="cookie" id="cookieBox"></div>
@@ -134,235 +127,133 @@ font-size:13px;color:var(--mut);margin-bottom:14px;line-height:1.7}
 <div class="diag hidden" id="diag"></div>
 
 <script>
-// ============ 默认后端地址（自动填入）============
-const DEFAULT_API = 'http://183.87.144.66:8766';
-const STORE_KEY = 'douyin_cookie_api';
+let timer=null, currentStep=1;
 
-let timer = null, currentStep = 1, API = '', connected = false;
-const isHttps = location.protocol === 'https:';
-
-// ---------- 初始化 ----------
-function init() {
-  const u = new URLSearchParams(location.search);
-  const fromUrl = u.get('api');
-  if (fromUrl) {
-    API = fromUrl.replace(/\/$/, '');
-    localStorage.setItem(STORE_KEY, API);
-  } else {
-    API = (localStorage.getItem(STORE_KEY) || DEFAULT_API).replace(/\/$/, '');
-  }
-  document.getElementById('apiBase').value = API;
-
-  // https 环境下访问 http 后端 → 混合内容，提示跳转
-  if (isHttps && API.startsWith('http://')) {
-    document.getElementById('gateBox').classList.remove('hidden');
-    setBadge('需跳转', '#2a2010', '#f59e0b');
-    setStatus('当前 HTTPS 页面无法直连 HTTP 后端，请点上方按钮在新窗口打开', 'warn');
-    return;
-  }
-
-  // 可以直接连
-  testApi();
-}
-
-function setBadge(text, bg, color) {
-  const b = document.getElementById('modeBadge');
-  b.textContent = text;
-  if (bg) b.style.background = bg;
-  if (color) b.style.color = color;
-}
-
-function openDirect() {
-  // 新窗口打开 http 版本，同源，无混合内容问题
-  window.open(API + '/?from=pages', '_blank');
-}
-
-// ---------- API 连接 ----------
-function saveApi() {
-  const v = document.getElementById('apiBase').value.trim().replace(/\/$/, '');
-  if (v && !/^https?:\/\//.test(v)) {
-    setStatus('地址要以 http:// 或 https:// 开头', 'err');
-    return;
-  }
-  API = v;
-  localStorage.setItem(STORE_KEY, v);
-  if (isHttps && v.startsWith('http://')) {
-    document.getElementById('gateBox').classList.remove('hidden');
-    setBadge('需跳转', '#2a2010', '#f59e0b');
-    setStatus('点上方按钮在新窗口打开', 'warn');
-    return;
-  }
-  document.getElementById('gateBox').classList.add('hidden');
-  if (v) testApi();
-  else { connected = false; setBadge('演示模式'); setStatus('已切换为演示模式', 'warn'); }
-}
-
-async function testApi() {
-  const el = document.getElementById('apiStatus');
-  el.innerHTML = ' <span style="color:#8ea3c0">检测中…</span>';
-  try {
-    const ctrl = new AbortController();
-    const to = setTimeout(() => ctrl.abort(), 10000);
-    const r = await fetch(API + '/health', { signal: ctrl.signal });
-    clearTimeout(to);
-    const j = await r.json();
-    if (j.ok) {
-      connected = true;
-      el.innerHTML = ' <span class="api-badge ok">已连接</span>';
-      setBadge('已连接', '#0f2418', '#22c55e');
-      setStatus('后端已连接，可以开始', '');
-      return;
-    }
-    throw new Error('响应异常');
-  } catch (e) {
-    connected = false;
-    el.innerHTML = ' <span class="api-badge bad">连接失败</span>';
-    setBadge('未连接', '#2a1414', '#ef4444');
-    setStatus('连接失败：' + e.message, 'err');
+function setStep(n){
+  currentStep=n;
+  for(let i=1;i<=4;i++){
+    const el=document.getElementById('s'+i);
+    el.classList.toggle('on', i===n);
+    el.classList.toggle('done', i<n);
   }
 }
 
-// ---------- UI ----------
-function setStep(n) {
-  currentStep = n;
-  for (let i = 1; i <= 4; i++) {
-    const el = document.getElementById('s' + i);
-    el.classList.toggle('on', i === n);
-    el.classList.toggle('done', i < n);
-  }
+function setStatus(txt, cls){
+  const el=document.getElementById('status');
+  el.textContent=txt;
+  el.className='status'+(cls?' '+cls:'');
 }
-function setStatus(txt, cls) {
-  const el = document.getElementById('status');
-  el.textContent = txt;
-  el.className = 'status' + (cls ? ' ' + cls : '');
-}
-function show(id) {
-  ['paneStart', 'panePhone', 'paneCode', 'paneResult'].forEach(p => {
-    document.getElementById(p).classList.toggle('hidden', p !== id);
+
+function show(id){
+  ['paneStart','panePhone','paneCode','paneResult'].forEach(p=>{
+    document.getElementById(p).classList.toggle('hidden', p!==id);
   });
 }
 
-// ---------- 流程 ----------
-function start() {
-  if (!connected) { setStatus('后端未连接，无法开始', 'err'); return; }
-  document.getElementById('btnStart').disabled = true;
-  setStatus('正在启动浏览器，约 15-30 秒…');
+function start(){
+  document.getElementById('btnStart').disabled=true;
+  setStatus('正在启动浏览器，约 30-60 秒…');
   setStep(1);
-  fetch(API + '/api/start', { method: 'POST' })
-    .then(r => r.json())
-    .then(j => {
-      if (!j.ok && j.error === 'rate_limited') {
-        setStatus(j.message || '今日次数已用完', 'err');
-        document.getElementById('btnStart').disabled = true;
-        return;
-      }
-      poll();
-    })
-    .catch(e => {
-      setStatus('请求失败: ' + e.message, 'err');
-      document.getElementById('btnStart').disabled = false;
+  fetch('/api/start',{method:'POST'}).then(r=>r.json()).then(()=>poll(true));
+}
+
+function sendCode(){
+  const p=document.getElementById('phone').value.trim();
+  if(!/^1\d{10}$/.test(p)){ setStatus('请输入正确的 11 位手机号','err'); return; }
+  document.getElementById('btnSend').disabled=true;
+  setStatus('正在发送验证码…');
+  fetch('/api/send_code',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({phone:p})})
+    .then(r=>r.json()).then(j=>{
+      setTimeout(()=>poll(true),1500);
     });
 }
 
-function sendCode() {
-  const p = document.getElementById('phone').value.trim();
-  if (!/^1\d{10}$/.test(p)) { setStatus('请输入正确的 11 位手机号', 'err'); return; }
-  if (!connected) { setStatus('后端未连接', 'err'); return; }
-  document.getElementById('btnSend').disabled = true;
-  setStatus('正在发送验证码…');
-  fetch(API + '/api/send_code', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone: p })
-  }).then(() => setTimeout(() => poll(), 1500));
-}
-
-function submitCode() {
-  const c = document.getElementById('code').value.trim();
-  if (!c) { setStatus('请填写验证码', 'err'); return; }
-  if (!connected) { setStatus('后端未连接', 'err'); return; }
-  document.getElementById('btnSubmit').disabled = true;
+function submitCode(){
+  const c=document.getElementById('code').value.trim();
+  if(!c){ setStatus('请填写验证码','err'); return; }
+  document.getElementById('btnSubmit').disabled=true;
   setStatus('正在登录…');
   setStep(3);
-  fetch(API + '/api/submit_code', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: c })
-  }).then(() => poll());
+  fetch('/api/submit_code',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({code:c})})
+    .then(r=>r.json()).then(()=>poll(true));
 }
 
-function resend() {
-  const p = document.getElementById('phone').value.trim();
-  if (!/^1\d{10}$/.test(p)) { setStatus('手机号无效', 'err'); return; }
-  if (!connected) return;
+function resend(){
+  const p=document.getElementById('phone').value.trim();
+  if(!/^1\d{10}$/.test(p)){ setStatus('手机号无效','err'); return; }
   setStatus('重新发送验证码…');
-  fetch(API + '/api/send_code', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone: p })
-  }).then(() => setTimeout(() => poll(), 1500));
+  fetch('/api/send_code',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({phone:p})}).then(()=>setTimeout(()=>poll(true),1500));
 }
 
-function backToStart() {
-  if (connected) fetch(API + '/api/reset', { method: 'POST' }).finally(() => location.reload());
-  else location.reload();
-}
-
-function copyCookie() {
-  const t = document.getElementById('cookieBox').textContent;
-  const done = () => {
-    document.getElementById('copyTip').textContent = '✅ 已复制';
-    setTimeout(() => document.getElementById('copyTip').textContent = '', 3000);
-  };
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(t).then(done).catch(() => { fb(t); done(); });
-  } else { fb(t); done(); }
-}
-function fb(t) {
-  const ta = document.createElement('textarea');
-  ta.value = t; ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.focus(); ta.select();
-  try { document.execCommand('copy'); } catch (e) {}
-  document.body.removeChild(ta);
-}
-
-function poll() {
-  if (!connected) return;
-  fetch(API + '/api/state').then(r => r.json()).then(s => {
-    const dg = document.getElementById('diag');
-    if (s.diag) { dg.textContent = s.diag; dg.classList.remove('hidden'); }
-    else dg.classList.add('hidden');
-
-    // 显示剩余额度
-    if (typeof s.quota_remain === 'number') {
-      document.getElementById('quotaBox').innerHTML =
-        `本 IP 今日剩余获取次数：<b>${s.quota_remain}</b> / ${s.quota_limit}`;
-    }
-
-    if (s.stage === 'opening') { setStep(1); show('paneStart'); }
-    else if (s.stage === 'code_ready') { setStep(2); show('panePhone'); }
-    else if (s.stage === 'code_sent') { setStep(3); show('paneCode'); }
-    else if (s.stage === 'logged_in') { setStep(4); show('paneResult'); }
-    else if (s.stage === 'error') setStep(currentStep);
-
-    if (s.stage === 'logged_in' && s.cookie) {
-      document.getElementById('cookieBox').textContent = s.cookie;
-      setStatus(`🎉 登录成功，Cookie 长度 ${s.cookie.length}`, 'ok');
-      return;
-    }
-    if (s.message) {
-      const cls = s.stage === 'error' ? 'err' : (s.stage === 'logged_in' ? 'ok' : '');
-      setStatus(s.message, cls);
-    }
-    document.getElementById('btnStart').disabled = (s.stage === 'opening');
-    document.getElementById('btnSend').disabled = (s.stage === 'logging_in');
-
-    if (s.stage !== 'logged_in') {
-      clearTimeout(timer);
-      timer = setTimeout(poll, 1800);
-    }
-  }).catch(() => {
-    clearTimeout(timer);
-    timer = setTimeout(poll, 3000);
+function backToStart(){
+  fetch('/api/reset',{method:'POST'}).then(()=>{
+    location.reload();
   });
 }
 
-init();
+function copyCookie(){
+  const t=document.getElementById('cookieBox').textContent;
+  const done=()=>{document.getElementById('copyTip').textContent='✅ 已复制到剪贴板';
+    setTimeout(()=>document.getElementById('copyTip').textContent='',3000);};
+  if(navigator.clipboard && window.isSecureContext){
+    navigator.clipboard.writeText(t).then(done).catch(()=>{fb(t);done();});
+  } else { fb(t); done(); }
+}
+function fb(t){
+  const ta=document.createElement('textarea');
+  ta.value=t; ta.style.position='fixed'; ta.style.top='0'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  try{document.execCommand('copy');}catch(e){}
+  document.body.removeChild(ta);
+}
+
+function poll(force){
+  fetch('/api/state').then(r=>r.json()).then(s=>{
+    const dg=document.getElementById('diag');
+    if(s.diag){ dg.textContent=s.diag; dg.classList.remove('hidden'); }
+    else { dg.classList.add('hidden'); }
+
+    // 显示剩余额度
+    if(typeof s.quota_remain === 'number'){
+      const qb=document.getElementById('quotaBox');
+      const left=s.quota_remain;
+      const color = left>0 ? '#22c55e' : '#ef4444';
+      qb.innerHTML = `本 IP 今日剩余获取次数：<b style="color:${color}">${left}</b> / ${s.quota_limit}`;
+    }
+
+    // 步骤映射
+    if(s.stage==='opening'){ setStep(1); show('paneStart'); }
+    else if(s.stage==='code_ready'){ setStep(2); show('panePhone'); }
+    else if(s.stage==='code_sent'){ setStep(3); show('paneCode'); }
+    else if(s.stage==='logged_in'){ setStep(4); show('paneResult'); }
+    else if(s.stage==='error'){ setStep(currentStep); }
+
+    if(s.stage==='logged_in' && s.cookie){
+      document.getElementById('cookieBox').textContent=s.cookie;
+      setStatus(`🎉 登录成功，Cookie 长度 ${s.cookie.length}`,'ok');
+      return;
+    }
+
+    if(s.message){
+      const cls = s.stage==='error' ? 'err' : (s.stage==='logged_in' ? 'ok' : '');
+      setStatus(s.message, cls);
+    }
+
+    // 恢复按钮
+    document.getElementById('btnStart').disabled = (s.stage==='opening');
+    document.getElementById('btnSend').disabled = (s.stage==='logging_in');
+
+    if(s.stage!=='logged_in'){
+      clearTimeout(timer);
+      timer=setTimeout(poll, 1800);
+    }
+  }).catch(()=>{
+    clearTimeout(timer); timer=setTimeout(poll, 3000);
+  });
+}
+
+poll();
 </script></body></html>
