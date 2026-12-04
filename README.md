@@ -1,18 +1,26 @@
+<div align="center">
+
+# 🎵 抖音 Cookie 获取工具
+
+**手机号 + 短信验证码登录 · 自动提取 Cookie · 一键复制**
+
+<br>
+
+<a href="https://adgykun.github.io/douyin-daily/">
+  <img src="https://img.shields.io/badge/%F0%9F%9A%80%20%E6%89%93%E5%BC%80%20Cookie%20%E8%8E%B7%E5%8F%96%E5%B7%A5%E5%85%B7-%E7%82%B9%E5%87%BB%E8%BF%9B%E5%85%A5-00d4ff?style=for-the-badge&labelColor=0b1220" alt="打开工具" height="52">
+</a>
+
+<br><br>
+
+`每 IP 每天可获取 1 次` · `页面每天可访问 10 次` · `手机端已适配`
+
+</div>
+
+---
+
 # 抖音主页作品定时云端监控与云端备份 🚀✨
 
 > **“再也不怕宝藏博主退网、隐藏视频或者图集失联！你的专属数字搬运工已就位 ⚡️”**
-
----
-
-## 🔗 在线工具入口
-
-| 工具 | 地址 | 说明 |
-|---|---|---|
-| 🎵 **抖音 Cookie 获取（在线版）** | **[adgykun.github.io/douyin-daily](https://adgykun.github.io/douyin-daily/)** | 手机号 + 短信验证码登录，自动提取 Cookie 供本仓库使用。支持手机操作。 |
-
-> 页面打开后先填「后端服务地址」并点「连接」；不填则进入演示模式（假数据走完整个流程，不会真的登录）。
-
----
 
 Hello 朋友！欢迎来到这个项目！🎉
 
