@@ -74,15 +74,15 @@ font-size:12.5px;color:#c9d8ea;line-height:1.7;margin-bottom:14px}
 </div>
 
 <div class="quota" id="quotaBox" style="background:#0f1a2b;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--mut);margin-bottom:16px;line-height:1.7">
-  每个 IP 每天可获取 <b style="color:var(--acc)">1 次</b> 抖音 Cookie，页面每天可访问 <b style="color:var(--acc)">10 次</b>。
+  正在检查已保存的登录态…
 </div>
 
-<div class="status" id="status">准备就绪，点击下方开始</div>
+<div class="status" id="status">正在读取已保存的 Cookie…</div>
 
-<!-- 步骤 1 -->
-<div class="card" id="paneStart">
-  <button class="act" id="btnStart" onclick="start()">① 打开抖音登录页</button>
-  <div class="hint">服务器会启动浏览器并切到「验证码登录」，约需 30-60 秒，请耐心等待。</div>
+<!-- 步骤 1：需要登录时才显示 -->
+<div class="card hidden" id="paneStart">
+  <button class="act" id="btnStart" onclick="start()">打开抖音登录页（重新登录）</button>
+  <div class="hint">服务器会启动浏览器并切到「验证码登录」，约需 15-30 秒。</div>
 </div>
 
 <!-- 步骤 2 -->
@@ -114,6 +114,15 @@ font-size:12.5px;color:#c9d8ea;line-height:1.7;margin-bottom:14px}
 
 <script>
 let timer=null, currentStep=1;
+
+// 页面加载：先尝试读取已保存的登录态（免费、秒出）
+function autoLoad(){
+  setStep(0);
+  setStatus('正在读取已保存的 Cookie…');
+  fetch('/api/get_cookie',{method:'POST'})
+    .then(()=>setTimeout(()=>poll(true),800))
+    .catch(()=>{ setStatus('读取失败，可以手动登录','err'); show('paneStart'); });
+}
 
 function setStep(n){
   currentStep=n;
@@ -202,16 +211,20 @@ function poll(force){
     if(s.diag){ dg.textContent=s.diag; dg.classList.remove('hidden'); }
     else { dg.classList.add('hidden'); }
 
-    // 显示剩余额度
+    // 额度显示
     if(typeof s.quota_remain === 'number'){
       const qb=document.getElementById('quotaBox');
-      const left=s.quota_remain;
-      const color = left>0 ? '#22c55e' : '#ef4444';
-      qb.innerHTML = `本 IP 今日剩余获取次数：<b style="color:${color}">${left}</b> / ${s.quota_limit}`;
+      if(s.quota_remain>0){
+        qb.innerHTML = `已保存的登录态可直接读取（免费）· 重新登录剩余 <b style="color:#22c55e">${s.quota_remain}</b> 次`;
+      } else {
+        qb.innerHTML = `重新登录次数已用完（明天重置）· 但仍可读取已保存的 Cookie`;
+      }
     }
 
     // 步骤映射
-    if(s.stage==='opening'){ setStep(1); show('paneStart'); }
+    if(s.stage==='checking'){ setStep(0); }
+    else if(s.stage==='need_login'){ setStep(0); show('paneStart'); }
+    else if(s.stage==='opening'){ setStep(1); show('paneStart'); }
     else if(s.stage==='code_ready'){ setStep(2); show('panePhone'); }
     else if(s.stage==='code_sent'){ setStep(3); show('paneCode'); }
     else if(s.stage==='logged_in'){ setStep(4); show('paneResult'); }
@@ -219,7 +232,10 @@ function poll(force){
 
     if(s.stage==='logged_in' && s.cookie){
       document.getElementById('cookieBox').textContent=s.cookie;
-      setStatus(`🎉 登录成功，Cookie 长度 ${s.cookie.length}`,'ok');
+      const fromCache = (s.message||'').includes('已保存');
+      setStatus(fromCache
+        ? `✅ 已读取保存的 Cookie（${s.cookie.length} 字符），无需重新登录`
+        : `🎉 登录成功，Cookie 长度 ${s.cookie.length}`, 'ok');
       return;
     }
 
@@ -232,14 +248,16 @@ function poll(force){
     document.getElementById('btnStart').disabled = (s.stage==='opening');
     document.getElementById('btnSend').disabled = (s.stage==='logging_in');
 
+    // checking / need_login 都可以继续轮询（等 get_cookie 结果）
     if(s.stage!=='logged_in'){
       clearTimeout(timer);
-      timer=setTimeout(poll, 1800);
+      timer=setTimeout(poll, 1500);
     }
   }).catch(()=>{
     clearTimeout(timer); timer=setTimeout(poll, 3000);
   });
 }
 
-poll();
+// 启动：先读缓存
+autoLoad();
 </script></body></html>

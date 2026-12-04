@@ -34,6 +34,8 @@ RL_LIMITS = {
     "start": 1,    # 获取抖音（核心限制）
 }
 RL_FILE = "/opt/douyin-cookie/ratelimit.json"
+# 持久化浏览器 profile：登录态存这里，服务重启 / 重新部署都不会丢
+PROFILE_DIR = "/opt/douyin-cookie/chrome-profile"
 RL_LOCK = threading.Lock()
 RL_DATA = {}       # { "kind:ip:date": count }
 
@@ -253,20 +255,62 @@ class Worker:
         ctx.route("**/*", handler)
 
     def _ensure_browser(self):
+        """用持久化 profile 启动，登录态保存到磁盘，服务重启不丢"""
         if self.page is not None:
             return
         t0 = time.time()
-        self.browser = self.pw.chromium.launch(
-            headless=True, executable_path="/usr/bin/chromium",
-            args=CHROME_ARGS, timeout=90000)
-        self.ctx = self.browser.new_context(
+        # 关键：launch_persistent_context 会把 cookie/localStorage 存到 PROFILE_DIR
+        self.ctx = self.pw.chromium.launch_persistent_context(
+            user_data_dir=PROFILE_DIR,
+            headless=True,
+            executable_path="/usr/bin/chromium",
+            args=CHROME_ARGS,
             viewport={"width": 800, "height": 600},
-            user_agent=UA, locale="zh-CN", timezone_id="Asia/Shanghai")
-        # 关键：在 new_page 之前装路由，才能覆盖首次导航
-        self._setup_router(self.ctx)
-        self.page = self.ctx.new_page()
+            user_agent=UA,
+            locale="zh-CN",
+            timezone_id="Asia/Shanghai",
+            timeout=90000,
+        )
+        # 持久化上下文自带一个 page，没有就新建
+        self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
         self.page.set_default_timeout(45000)
-        log(f"浏览器就绪 {time.time()-t0:.1f}s")
+        # 路由要在导航前装好
+        self._setup_router(self.ctx)
+        log(f"浏览器就绪 {time.time()-t0:.1f}s (profile={PROFILE_DIR})")
+
+    # ---------- 新增：读取已有登录态（免费，秒出）----------
+    def _cmd_get_cookie(self):
+        """不打开抖音登录页，直接从持久化 profile 读 Cookie"""
+        set_state(stage="checking", message="读取已保存的登录态…", cookie="", diag="")
+        t0 = time.time()
+
+        try:
+            self._ensure_browser()
+        except Exception as e:
+            log(f"浏览器启动失败: {e}")
+            set_state(stage="need_login", message="浏览器启动失败，需要重新登录")
+            return
+
+        try:
+            cookies = self.ctx.cookies()
+            dy = [c for c in cookies if "douyin" in (c.get("domain") or "")]
+            names = {c["name"] for c in dy}
+            has_session = bool(names & {"sessionid", "sessionid_ss", "sid_tt"})
+            cookie_str = "; ".join(f"{c['name']}={c['value']}" for c in dy)
+
+            log(f"本地 cookie: {len(dy)} 个, sessionid={has_session}, {time.time()-t0:.2f}s")
+
+            if has_session and len(dy) >= 4 and len(cookie_str) > 150:
+                set_state(stage="logged_in", cookie=cookie_str, step=4,
+                          message=f"已读取保存的 Cookie（{len(dy)} 项，无需重新登录）")
+                log(f"✅ 直接返回已保存 Cookie ({len(cookie_str)} 字符)")
+                return
+            else:
+                set_state(stage="need_login", message="没有可用的登录态，需要重新登录",
+                          diag=f"本地 cookie {len(dy)} 个，sessionid={has_session}")
+        except Exception as e:
+            log(f"读取 cookie 失败: {e}")
+            set_state(stage="need_login", message=f"读取失败: {str(e)[:100]}")
 
     # ---------- 步骤 1: 打开并切到验证码登录 ----------
     def _cmd_start(self):
@@ -531,13 +575,15 @@ class Worker:
 
     def _cmd_reset(self):
         try:
-            if self.browser:
-                self.browser.close()
+            if self.ctx:
+                self.ctx.close()
         except Exception:
             pass
-        self.browser = self.ctx = self.page = None
+        self.ctx = None
+        self.page = None
         self.blocked = 0
-        set_state(stage="idle", message="已重置", cookie="", phone="", diag="", step=0)
+        # 注意：不删除 PROFILE_DIR，保留登录态
+        set_state(stage="idle", message="已重置（登录态保留）", cookie="", phone="", diag="", step=0)
 
     def _harvest(self):
         page, ctx = self.page, self.ctx
@@ -675,12 +721,17 @@ p{{color:#8ea3c0;font-size:14px;line-height:1.8;margin:8px 0}}
                 return self._json({
                     "ok": False,
                     "error": "rate_limited",
-                    "message": "每个 IP 每天只能获取 1 次抖音 Cookie，明天再试",
+                    "message": "每个 IP 每天只能重新登录 1 次抖音，明天再试",
                     "used": used, "limit": limit,
                 }, 429)
             log(f"限流通过[start] {ip} {used}/{limit}")
             submit("start")
             return self._json({"ok": True, "used": used, "limit": limit})
+
+        # 读取已保存的登录态：不限流（不消耗服务器资源，只是读本地文件）
+        if p == "/api/get_cookie":
+            submit("get_cookie")
+            return self._json({"ok": True})
         if p == "/api/send_code":
             ph = (data.get("phone") or "").strip()
             if not ph or not ph.isdigit() or len(ph) != 11:
