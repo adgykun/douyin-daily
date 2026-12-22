@@ -324,27 +324,31 @@ def generate_daily_report(author_stats, fails):
         f"{summary_block}<br>"
     ]
 
-    # 暂存区状态：网盘额度满时作品会暂存在仓库，补传成功/积压情况要可见
+    # 暂存区状态：网盘满时作品转 GitHub 暂存，网盘恢复后自动统一补传。
+    # 播报保持简洁，不逐项列失败异常。
     still_pending = len(pending_scan())
     if pending_relay_cnt > 0:
         content_lines.insert(
             2,
-            f"📦 <b>【GitHub 暂存区】</b>本轮已从暂存区补传 <b>{pending_relay_cnt}</b> 个文件回网盘<br>"
+            f"📦 <b>【网盘转存】</b>WebDAV 已恢复，暂存区 <b>{pending_relay_cnt}</b> 个文件已统一补传回网盘<br>"
         )
     elif still_pending > 0:
         content_lines.insert(
             2,
-            f"📦 <b>【GitHub 暂存区】</b>网盘仍不可用，<b>{still_pending}</b> 个文件暂存在仓库，"
-            f"网盘恢复后自动补传<br>"
+            f"📦 <b>【网盘转存】</b>WebDAV 网盘已满，本轮 <b>{still_pending}</b> 个文件已转为 GitHub 仓库保存，"
+            f"待网盘恢复后统一补传<br>"
         )
 
-    if fails:
-        content_lines.append("❌ <b>失败明细与诊断提示：</b>")
-        for f in fails[:8]:
+    # 失败明细：网盘满导致的失败已被暂存兜底，不再逐项播报；
+    # 仅保留与网盘无关的真实异常（如链接失效、Cookie 问题）。
+    real_fails = [f for f in fails if "WebDAV" not in f and "网盘" not in f]
+    if real_fails:
+        content_lines.append("❌ <b>异常明细：</b>")
+        for f in real_fails[:8]:
             content_lines.append(f"  • ⚠️ {f}")
-        if len(fails) > 8:
-            content_lines.append(f"  • ...等共 {len(fails)} 项异常")
-        content_lines.append("💡 <i>提示：若频繁失败，可能是网络波动或文件大小超出限制，系统将在下一轮重试。</i><br>")
+        if len(real_fails) > 8:
+            content_lines.append(f"  • ...等共 {len(real_fails)} 项异常")
+        content_lines.append("💡 <i>提示：这类异常多为资源链接失效或网络波动，系统将在下一轮自动重试。</i><br>")
 
     content_lines.append("🫡 特工小队归位，随时待命迎接下一轮巡逻！✨")
 
