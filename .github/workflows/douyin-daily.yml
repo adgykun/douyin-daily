@@ -47,5 +47,9 @@ jobs:
           git config user.name "douyin-bot"
           git config user.email "bot@noreply.github.com"
           git add history.json
-          git diff --cached --quiet || git commit -m "chore: update history"
+          # 暂存区兜底：新暂存的文件要提交进仓库，补传后删除的也要提交删除。
+          # 仓库即 GitHub 临时作品区，网盘恢复后由脚本自动补传并清理。
+          git add .pending 2>/dev/null || true
+          git add -u .pending 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "chore: update history & pending staging"
           git push || true
