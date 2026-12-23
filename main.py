@@ -105,6 +105,7 @@ last_wd_error = ""    # 记录最近一次 WebDAV 网盘上传失败的原因
 PENDING_DIR = ".pending"
 pending_relay_cnt = 0   # 本次从暂存区补传成功的文件数
 pending_still_cnt = 0   # 补传后仍留在暂存区的文件数（网盘仍不可用）
+pending_last_error_code = ""  # 最近一次补传失败的 HTTP 错误码（403/507 等）
 
 def pending_scan():
     """扫描暂存区，返回 [(本地路径, 网盘相对路径), ...]。"""
@@ -134,6 +135,7 @@ def pending_relay():
     if not pending_items:
         return 0, 0
     print(f"[pending] 暂存区有 {len(pending_items)} 个文件待补传")
+    last_code = ""
     for local_path, rel_path in pending_items:
         ok = False
         if os.path.getsize(local_path) > 50 * 1024 * 1024:
@@ -156,8 +158,14 @@ def pending_relay():
                 pass
             print(f"[pending-relay] 补传成功: {rel_path}")
         else:
+            # 记录错误码（403=密码/权限失效，507=空间满），供播报区分
+            m = re.search(r"HTTP (\d{3})", last_wd_error or "")
+            if m:
+                last_code = m.group(1)
             print(f"[pending-relay] 仍失败，保留待下轮: {rel_path}（{last_wd_error}）")
         time.sleep(1)
+    global pending_last_error_code
+    pending_last_error_code = last_code
     return pending_relay_cnt, pending_still_cnt
 
 def pending_store(remote_path, source_path):
@@ -325,7 +333,7 @@ def generate_daily_report(author_stats, fails):
     ]
 
     # 暂存区状态：网盘满时作品转 GitHub 暂存，网盘恢复后自动统一补传。
-    # 播报保持简洁，不逐项列失败异常。
+    # 播报保持简洁，不逐项列失败异常；按错误码区分给针对性提示。
     still_pending = len(pending_scan())
     if pending_relay_cnt > 0:
         content_lines.insert(
@@ -333,10 +341,17 @@ def generate_daily_report(author_stats, fails):
             f"📦 <b>【网盘转存】</b>WebDAV 已恢复，暂存区 <b>{pending_relay_cnt}</b> 个文件已统一补传回网盘<br>"
         )
     elif still_pending > 0:
+        if pending_last_error_code == "403":
+            hint = "HTTP 403 拒绝访问——多为<b>应用密码失效/被重置</b>，请到坚果云「账号→安全选项→应用密码」检查并更新仓库 Secret WEBDAV_USER/WEBDAV_PASS"
+        elif pending_last_error_code == "507":
+            hint = "HTTP 507 空间已满——请到坚果云扩容或清理空间，恢复后自动补传"
+        elif pending_last_error_code == "401":
+            hint = "HTTP 401 认证失败——请检查坚果云账号/应用密码是否正确"
+        else:
+            hint = f"网盘不可用（错误码 {pending_last_error_code or '未知'}），请到坚果云检查状态"
         content_lines.insert(
             2,
-            f"📦 <b>【网盘转存】</b>WebDAV 网盘已满，本轮 <b>{still_pending}</b> 个文件已转为 GitHub 仓库保存，"
-            f"待网盘恢复后统一补传<br>"
+            f"📦 <b>【网盘转存】</b>本轮 <b>{still_pending}</b> 个文件已转为 GitHub 仓库保存（作品不会丢），{hint}<br>"
         )
 
     # 失败明细：网盘满导致的失败已被暂存兜底，不再逐项播报；
