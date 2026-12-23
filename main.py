@@ -134,9 +134,20 @@ def pending_relay():
     pending_still_cnt = len(pending_items)
     if not pending_items:
         return 0, 0
-    print(f"[pending] 暂存区有 {len(pending_items)} 个文件待补传")
+    # 单轮最多补传 5 个：坚果云免费版限 600 次/30 分钟，且 GitHub Actions
+    # 的出口 IP 每次不同，单轮猛补易触发频率风控（表现为 PUT 403）。
+    # 分多轮慢慢传，每轮间隔由三档 cron 保证。
+    MAX_RELAY_PER_RUN = int(os.environ.get("DOUYIN_MAX_RELAY_PER_RUN", "5"))
+    print(f"[pending] 暂存区有 {len(pending_items)} 个文件待补传（本轮上限 {MAX_RELAY_PER_RUN}）")
     last_code = ""
+    consecutive_fail = 0
+    attempted = 0
     for local_path, rel_path in pending_items:
+        # 已达本轮上限或连续 3 个失败（疑似风控）：停止，下轮再试
+        if attempted >= MAX_RELAY_PER_RUN or consecutive_fail >= 3:
+            print(f"[pending-relay] 达到本轮上限或连续失败熔断，剩余文件下轮再补")
+            break
+        attempted += 1
         ok = False
         if os.path.getsize(local_path) > 50 * 1024 * 1024:
             ok = wd_put_file(rel_path, local_path)
@@ -149,6 +160,7 @@ def pending_relay():
         if ok:
             pending_relay_cnt += 1
             pending_still_cnt -= 1
+            consecutive_fail = 0
             try:
                 os.unlink(local_path)
                 meta = local_path + ".meta.json"
@@ -158,12 +170,13 @@ def pending_relay():
                 pass
             print(f"[pending-relay] 补传成功: {rel_path}")
         else:
-            # 记录错误码（403=密码/权限失效，507=空间满），供播报区分
+            consecutive_fail += 1
+            # 记录错误码（403=流量/风控，507=空间满），供播报区分
             m = re.search(r"HTTP (\d{3})", last_wd_error or "")
             if m:
                 last_code = m.group(1)
             print(f"[pending-relay] 仍失败，保留待下轮: {rel_path}（{last_wd_error}）")
-        time.sleep(1)
+        time.sleep(3)
     global pending_last_error_code
     pending_last_error_code = last_code
     return pending_relay_cnt, pending_still_cnt
