@@ -526,7 +526,12 @@ def wd_put_file(remote_path, local_path, retry=3):
                 elif r.status_code == 404:
                     last_wd_error = "WebDAV 目标路径不存在"
                 else:
-                    last_wd_error = f"WebDAV 网盘响应 HTTP {r.status_code}"
+                    body = ""
+                    try:
+                        body = (r.text or "")[:200].replace("\n", " ").strip()
+                    except Exception:
+                        pass
+                    last_wd_error = f"WebDAV 网盘响应 HTTP {r.status_code}" + (f"：{body}" if body else "")
         except requests.exceptions.Timeout:
             last_wd_error = "WebDAV 大文件上传超时"
         except requests.exceptions.ConnectionError:
