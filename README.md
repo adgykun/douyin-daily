@@ -305,6 +305,22 @@ douyin/
 暂存区积压查看：仓库 `.pending/` 目录（公开仓库任何人可见文件名，但不含
 凭据）。GitHub 仓库有 1 GB 单文件/单次推送硬限制，超大视频暂存可能受阻。
 
+**两个辅助工具**（仓库根目录，只读/手动触发，不改自动流程）：
+* `relay_pending.py`——**本地补传**：流量重置后在你自己电脑/手机跑一次，
+  家庭 IP 不占 GitHub Actions，立即把 `.pending/` 积压作品传回坚果云。
+  ```bash
+  pip install requests
+  export WEBDAV_URL="https://dav.jianguoyun.com/dav/" WEBDAV_USER="账号邮箱" WEBDAV_PASS="应用密码"
+  python3 relay_pending.py --dry-run   # 先看积压；去掉 --dry-run 真正补传
+  ```
+* `verify_heartbeat.py`——**心跳验证**：一键查三仓库（dumate/tiangong/
+  chatglm）每 5 分钟心跳是否已开始定时触发。GitHub 免费版调度延迟 3~8 小时，
+  推送后需等一段时间再验。
+  ```bash
+  export GITHUB_TOKEN="你的令牌"
+  python3 verify_heartbeat.py
+  ```
+
 ---
 
 ## 💻 本地 Windows 部署指南（免服务器）
