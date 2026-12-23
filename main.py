@@ -418,7 +418,14 @@ def wd_put(path, data, retry=3):
             elif r.status_code == 404:
                 last_wd_error = "WebDAV 目标文件夹不存在或路径错误"
             else:
-                last_wd_error = f"WebDAV 网盘响应 HTTP {r.status_code}"
+                # 记录响应体（截断防刷屏）：403 的真实成因（配额/风控/其他）
+                # 就在坚果云返回的 body 里，是排查的关键证据。
+                body = ""
+                try:
+                    body = (r.text or "")[:200].replace("\n", " ").strip()
+                except Exception:
+                    pass
+                last_wd_error = f"WebDAV 网盘响应 HTTP {r.status_code}" + (f"：{body}" if body else "")
         except requests.exceptions.Timeout:
             last_wd_error = "WebDAV 网盘上传超时（网络波动或上传服务过慢）"
         except requests.exceptions.ConnectionError:
