@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """一键验证三仓库心跳定时触发 + Healthchecks 是否恢复正常。
 
-用途：#11 验证（12-24）。心跳加密到每 5 分钟已上线，但 GitHub 免费版
-调度延迟 3~8 小时，需等一段时间后确认定时触发已开始、Healthchecks
+用途：#11 验证（12-24）。心跳加密到每 5 分钟已上线，但新推送的 cron
+首次调度要 12~24h 才生效，需等一段时间后确认定时触发已开始、Healthchecks
 不再误报。本脚本一次查清三件事：
 
   1. 三仓库（dumate/tiangong/chatglm）heartbeat.yml 是否已出现 schedule 运行
@@ -77,8 +77,9 @@ def main():
         print("   最后一步：去 Healthchecks 网页确认 check 状态恢复绿色、不再误报。")
         return 0
     else:
-        print("⏳ 定时触发还没出现。GitHub 免费版调度延迟 3~8 小时，属正常。")
-        print("   建议过几小时再跑一次本脚本，或明天（12-24）再验。")
+        print("⏳ 定时触发还没出现。新推送的 cron 首次调度要 12~24h 才生效，属正常。")
+        print("   签到 workflow 的「Ping Healthchecks on success」兜底已上线，")
+        print("   这期间 Healthchecks check 不会断绿。建议明天（12-24）再验。")
         return 1
 
 
