@@ -355,7 +355,7 @@ def generate_daily_report(author_stats, fails):
         )
     elif still_pending > 0:
         if pending_last_error_code == "403":
-            hint = "HTTP 403——密码没变却 403，多为<b>免费版上传流量耗尽</b>（1GB/月）或风控拦截；请到坚果云网页版看当月上传流量，耗尽则等重置或升级专业版"
+            hint = "HTTP 403 TrafficRateExhausted——<b>免费版上传流量耗尽</b>（1GB/月，实测确诊）；去坚果云网页版看当月上传流量，耗尽则等流量重置或升级专业版（密码没错，不用改）"
         elif pending_last_error_code == "507":
             hint = "HTTP 507 空间已满——请到坚果云扩容或清理空间，恢复后自动补传"
         elif pending_last_error_code == "401":
