@@ -103,9 +103,16 @@ last_wd_error = ""    # 记录最近一次 WebDAV 网盘上传失败的原因
 # 之后某轮网盘恢复时自动补传，成功后删除暂存文件。仓库即"临时作品区"，
 # 公开仓库 Actions 免费，暂存大小另受 500MB 制品/仓库配额约束（见 README）。
 PENDING_DIR = ".pending"
+# 元数据单独放 .pending_meta/，避免 .pending/ 里出现 xxx.jpeg.meta.json 这类
+# "双重后缀"文件，导致在 GitHub 网页上误当图片/视频点开却打不开。
+PENDING_META_DIR = ".pending_meta"
 pending_relay_cnt = 0   # 本次从暂存区补传成功的文件数
 pending_still_cnt = 0   # 补传后仍留在暂存区的文件数（网盘仍不可用）
 pending_last_error_code = ""  # 最近一次补传失败的 HTTP 错误码（403/507 等）
+
+def pending_meta_path(rel_path):
+    """元数据文件路径（与 .pending/ 中的媒体文件一一对应）。"""
+    return os.path.join(PENDING_META_DIR, rel_path + ".meta.json")
 
 def pending_scan():
     """扫描暂存区，返回 [(本地路径, 网盘相对路径), ...]。"""
@@ -163,9 +170,9 @@ def pending_relay():
             consecutive_fail = 0
             try:
                 os.unlink(local_path)
-                meta = local_path + ".meta.json"
-                if os.path.exists(meta):
-                    os.unlink(meta)
+                for meta in (pending_meta_path(rel_path), local_path + ".meta.json"):
+                    if os.path.exists(meta):
+                        os.unlink(meta)
             except OSError:
                 pass
             print(f"[pending-relay] 补传成功: {rel_path}")
@@ -184,11 +191,13 @@ def pending_relay():
 def pending_store(remote_path, source_path):
     """
     【网盘上传失败 → 写入 GitHub 暂存区】
-    把文件复制到 .pending/<网盘相对路径>，并写一份 .meta.json 记录元数据。
+    把文件复制到 .pending/<网盘相对路径>，元数据写到 .pending_meta/。
     返回是否暂存成功。文件随 workflow 的 commit 步骤提交进仓库。
     """
     dest = os.path.join(PENDING_DIR, remote_path)
+    meta_dest = pending_meta_path(remote_path)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
+    os.makedirs(os.path.dirname(meta_dest), exist_ok=True)
     try:
         if os.path.getsize(source_path) > 50 * 1024 * 1024:
             shutil.copyfile(source_path, dest)
@@ -203,7 +212,7 @@ def pending_store(remote_path, source_path):
             "wd_error": last_wd_error,
             "size": os.path.getsize(dest),
         }
-        with open(dest + ".meta.json", "w", encoding="utf-8") as f:
+        with open(meta_dest, "w", encoding="utf-8") as f:
             json.dump(meta, f, ensure_ascii=False, indent=2)
         return True
     except Exception as e:
@@ -339,7 +348,7 @@ def generate_daily_report(author_stats, fails):
     )
 
     content_lines = [
-        "⚡ 报告长官！巡逻特工已完成新一轮抖音博主搜捕任务，成果丰硕！<br>",
+        f"📋 <b>抖音作品归档结果（{now_str}）</b><br>",
         f"⏰ <b>巡视时间：</b>{now_str}<br>",
         "👥 <b>【各博主详细战果清单】</b><br>" + "<br><br>".join(author_blocks) + "<br>",
         f"{summary_block}<br>"
@@ -378,7 +387,7 @@ def generate_daily_report(author_stats, fails):
             content_lines.append(f"  • ...等共 {len(real_fails)} 项异常")
         content_lines.append("💡 <i>提示：这类异常多为资源链接失效或网络波动，系统将在下一轮自动重试。</i><br>")
 
-    content_lines.append("🫡 特工小队归位，随时待命迎接下一轮巡逻！✨")
+    content_lines.append("—— 以上为本轮归档统计 ——")
 
     # 如果 Cookie 失效，在通知顶部附加每日提醒 Banner
     if is_cookie_invalid:
@@ -917,10 +926,12 @@ def process(item, is_degraded=False, is_refetch=False):
                         live_tmp.write(vd)
                         live_tmp.close()
                         if pending_store(f"{folder}/{aid}_img{i}_live.mp4", live_tmp.name):
+                            files.append(f"{folder}/{aid}_img{i}_live.mp4")
                             print(f"[pending-store] LivePhoto 已暂存待补传: {aid}_img{i}_live.mp4")
                         os.unlink(live_tmp.name)
                     cause = last_fetch_error if not vd else last_wd_error
-                    fails.append(f"作品【{aid}】图{i} LivePhoto动图下载或保存失败（原因：{cause or '动图地址无效或网盘写入失败'}）")
+                    if not any(f"{folder}/{aid}_img{i}_live.mp4" in f for f in files):
+                        fails.append(f"作品【{aid}】图{i} LivePhoto动图下载或保存失败（原因：{cause or '动图地址无效或网盘写入失败'}）")
 
             if not live_ok:
                 data = fetch(re.sub(r"~tplv-[^?]+", "~tplv-dy-aweme-original:jpeg", urls[-1]), retry=1) or fetch(urls[-1])
@@ -935,9 +946,9 @@ def process(item, is_degraded=False, is_refetch=False):
                     img_tmp.write(data)
                     img_tmp.close()
                     if pending_store(path, img_tmp.name):
+                        files.append(path)
                         print(f"[pending-store] 图片已暂存待补传: {aid}_img{i}")
                     os.unlink(img_tmp.name)
-                    fails.append(f"作品【{aid}】图{i} WebDAV网盘上传失败（原因：{last_wd_error or '网盘连接超时或存储权限不足'}）")
     else:
         # ---------------- 视频作品处理 ----------------
         video = item.get("video") or {}
@@ -971,8 +982,8 @@ def process(item, is_degraded=False, is_refetch=False):
                 # 网盘上传失败：先暂存到 GitHub 仓库，等网盘恢复后自动补传，
                 # 不再直接删除临时文件导致数据丢失。
                 if pending_store(f"{folder}/{aid}_video.mp4", tmp):
+                    files.append(f"{folder}/{aid}_video.mp4")
                     print(f"[pending-store] 视频已暂存待补传: {aid}_video.mp4")
-                fails.append(f"视频【{aid}】WebDAV网盘上传失败（原因：{last_wd_error or '网盘连接超时或存储空间不足'}）")
                 os.unlink(tmp)
         else:
             fails.append(f"视频【{aid}】无有效下载链接（原因：视频可能为私密作品或受版权保护无法提取播放地址）")
@@ -1136,37 +1147,32 @@ def main():
     still_pending = len(pending_scan())
     print(f"[info] Run summary: Success {tot_success}, Refetched {tot_refetch}, Skipped {tot_skipped}, Failed {tot_failed}, PendingRelay {pending_relay_cnt}, PendingLeft {still_pending}")
 
-    # 4. 仅在「抓到新作品 / 恢复高清重抓 / 抓取失败 / Cookie 失效 / 暂存区有补传或积压」时推送
-    has_new = (tot_success + tot_refetch) > 0
-    has_failure = tot_failed > 0 or bool(fails)
-    has_pending_activity = pending_relay_cnt > 0 or still_pending > 0
-
-    # Cookie 失效属于需要人工处理的问题，但每天最多提醒一次，避免三档定时重复轰炸
+    # 4. 飞书只在 Cookie 失效（需人工更新凭据）时按日提醒一次。
+    #    抓取成功、WebDAV 不可用但已暂存到 GitHub 仓库、零散链接失效都属于正常，
+    #    一律静默，不再发「异常战报」或战报刷屏。
     notify_state = history.get("_notify")
     if not isinstance(notify_state, dict):
         notify_state = {}
     cookie_notice_date = notify_state.get("cookie_invalid_date", "")
     should_notice_cookie = bool(is_cookie_invalid) and cookie_notice_date != DATE
 
-    if not (has_new or has_failure or should_notice_cookie or has_pending_activity):
+    if not should_notice_cookie:
         print(
-            f"[info] 本轮无新增作品、无抓取失败、暂存区无变化，跳过飞书推送"
-            f"（Success {tot_success}, Refetched {tot_refetch}, Failed {tot_failed}, "
-            f"cookie_invalid={is_cookie_invalid}）"
+            f"[info] 本轮无需飞书通知（Success {tot_success}, Refetched {tot_refetch}, "
+            f"Skipped {tot_skipped}, Failed {tot_failed}, PendingRelay {pending_relay_cnt}, "
+            f"PendingLeft {still_pending}, cookie_invalid={is_cookie_invalid}）"
         )
         return
 
-    title, content = generate_daily_report(author_stats, fails)
-    if not has_new:
-        title = "⚠️【抖音特工异常战报】"
-
-    if not push(title, content):
-        print("[warn] 飞书推送失败（已重试），请检查 FEISHU_WEBHOOK 是否有效", file=sys.stderr)
-    elif is_cookie_invalid:
+    title = "抖音抓取 Cookie 失效"
+    content = get_cookie_expired_banner()
+    if push(title, content):
         # 推送成功才记账，避免推送失败后当天再也提醒不到
         notify_state["cookie_invalid_date"] = DATE
         history["_notify"] = notify_state
         save_history()
+    else:
+        print("[warn] 飞书推送失败（已重试），请检查 FEISHU_WEBHOOK 是否有效", file=sys.stderr)
 
 if __name__ == "__main__":
     main()

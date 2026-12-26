@@ -33,6 +33,7 @@ WD_URL_ENV = "WEBDAV_URL"
 WD_USER_ENV = "WEBDAV_USER"
 WD_PASS_ENV = "WEBDAV_PASS"
 PENDING_DIR = os.environ.get("DOUYIN_PENDING_DIR", ".pending")
+PENDING_META_DIR = os.environ.get("DOUYIN_PENDING_META_DIR", ".pending_meta")
 DEFAULT_MAX = 5
 REQUEST_TIMEOUT = 600
 
@@ -141,9 +142,10 @@ def main():
             consecutive_fail = 0
             try:
                 os.unlink(local_path)
-                meta = local_path + ".meta.json"
-                if os.path.exists(meta):
-                    os.unlink(meta)
+                for meta in (os.path.join(PENDING_META_DIR, rel_path + ".meta.json"),
+                             local_path + ".meta.json"):
+                    if os.path.exists(meta):
+                        os.unlink(meta)
             except OSError:
                 pass
             print(f"[补传成功] {rel_path}")
