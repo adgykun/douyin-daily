@@ -28,9 +28,21 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install deps
-        run: |
-          pip install -r requirements.txt
-          playwright install chromium --with-deps
+        run: pip install -r requirements.txt
+
+      # 缓存 Chromium 本体（~150MB），按实际 playwright 版本做 key，升级后自动重建
+      - name: Detect Playwright version
+        id: pwver
+        run: echo "version=$(playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.pwver.outputs.version }}
+
+      - name: Install Playwright Chromium
+        run: playwright install chromium --with-deps
       - name: Run
         env:
           DOUYIN_COOKIE: ${{ secrets.DOUYIN_COOKIE }}
