@@ -8,7 +8,8 @@
     "小小妮": "100x100/aweme-avatar/tos-cn-avt-0015_976bce92996ad6f18fa5826fee35f241",
     "妮妮爸比": "100x100/aweme-avatar/tos-cn-avt-0015_0ce5cfa693a0fa81c3d7e56c8b4d81f4",
     "时髦精美美": "100x100/aweme-avatar/tos-cn-i-0813c000-ce_oQAaYGzfDICTugkEADFAeU98mEf8oAEEEPwxAo",
-    "你总呆呆": "100x100/aweme-avatar/tos-cn-avt-0015_48e17e0c323d4af7985339570a089898"
+    "你总呆呆": "100x100/aweme-avatar/tos-cn-avt-0015_48e17e0c323d4af7985339570a089898",
+    "14": "100x100/aweme-avatar/tos-cn-avt-0015_996218b9f9ca75714dcc5e0ab4ed30c5"
   },
   "7689636297782511866": {
     "date": "2026-09-29",
@@ -4542,7 +4543,7 @@
     "date": "2026-12-27",
     "files": 1,
     "desc": "#邪恶蓝毛 #实验室cosplay #粉发大王",
-    "cover": false,
+    "cover": true,
     "degraded": false,
     "clarity": "1080P原画",
     "aid": "2026-12-11__邪恶蓝毛_实验室cosplay_粉发大王_[720P]"
